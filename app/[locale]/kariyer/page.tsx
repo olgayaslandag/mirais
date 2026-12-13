@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Suspense } from "react";
 import PageHero from "@/components/PageHero";
 import Breadcrumb from "@/components/Breadcrumb";
 import JobList from "@/components/JobList";
@@ -64,19 +65,21 @@ export default async function CareersPage({
               <h2 id="positions-title">{t("openPositions")}</h2>
             </div>
           </div>
-          <JobList
-            locale={locale}
-            labels={{
-              location: t("location"),
-              department: t("department"),
-              experience: t("experience"),
-              skills: t("skills"),
-              apply: t("apply"),
-              applySubject: (position: string) => t("applySubject", { position }),
-              applyNote: t("applyNote"),
-              empty: t("empty"),
-            }}
-          />
+          <Suspense fallback={<p className="section-desc">{t("empty")}</p>}>
+            <JobList
+              locale={activeLocale}
+              labels={{
+                location: t("location"),
+                department: t("department"),
+                experience: t("experience"),
+                skills: t("skills"),
+                apply: t("apply"),
+                applySubject: (position: string) => t("applySubject", { position }),
+                applyNote: t("applyNote"),
+                empty: t("empty"),
+              }}
+            />
+          </Suspense>
           <p className="section-desc careers-note">{t("cvNote")}</p>
         </div>
       </section>

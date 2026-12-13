@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
 import { Link, blogHref } from "@/lib/i18n/navigation";
-import { type BlogPost } from "@/lib/mdx";
+import { type BlogPost } from "@/lib/posts";
 import type { Locale } from "@/lib/i18n/routing";
 
 /** Blog kartı: kapak + özet */
@@ -28,6 +28,7 @@ export default function BlogCard({
               width={800}
               height={450}
               sizes="(max-width: 36rem) 100vw, (max-width: 62rem) 50vw, 33vw"
+              loading="lazy"
             />
           ) : (
             <span className="blog-card__placeholder" aria-hidden="true" />

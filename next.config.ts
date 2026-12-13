@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
-import legacyRedirects from "./data/catalog/legacy-redirects.json";
+// legacyRedirects artık backend /api/v1/redirects uç noktasından gelir;
+// build sırasında statik JSON'a bağımlılık yok.
+const legacyRedirects: Array<{ source: string; destination: string; permanent?: boolean }> = [];
 
 /** next-intl istek yapılandırmını bağlar (mesaj dosyaları + locale çözümü) */
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
@@ -13,11 +15,13 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "i.ytimg.com" },
+      // Backend Spatie MediaLibrary public disk URL'leri (dev + prod)
+      { protocol: "http", hostname: "localhost", port: "8000" },
+      { protocol: "https", hostname: "mirais.com.tr" },
+      { protocol: "https", hostname: "www.mirais.com.tr" },
+      // Backend API alt domaininden gelen medyalar (api.mirais.com.tr/storage/...)
+      { protocol: "https", hostname: "api.mirais.com.tr" },
     ],
-  },
-  outputFileTracingIncludes: {
-    "/[locale]/blog/[slug]": ["./content/**/*"],
-    "/[locale]/blog": ["./content/**/*"],
   },
   async redirects() {
     return [

@@ -6,13 +6,14 @@ import Solutions from "@/components/Solutions";
 import CatalogBand from "@/components/CatalogBand";
 import InstagramFeed from "@/components/InstagramFeed";
 import BrandsSection from "@/components/BrandsSection";
-import Accordion from "@/components/Accordion";
 import QuoteStrip from "@/components/QuoteStrip";
-import { getSiteContent, HERO_AUTOPLAY_MS } from "@/data/content";
+import Accordion from "@/components/Accordion";
+import { apiGet } from "@/lib/api/server";
+import { getSiteContent, HERO_AUTOPLAY_MS } from "@/lib/site-content";
 import {
   getBrands,
+  getCategories,
   getCategory,
-  getCategoryImage,
 } from "@/lib/catalog";
 import type { Category } from "@/lib/catalog";
 import { HOME_CATEGORY_ORDER } from "@/lib/catalog";
@@ -54,10 +55,16 @@ export default async function HomePage({
   setRequestLocale(activeLocale);
   const t = await getTranslations({ locale: activeLocale, namespace: "home" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
-  const content = getSiteContent(activeLocale);
+  const content = await getSiteContent(activeLocale);
+  const faqs = await apiGet<{ data: { question: string; answer: string }[] }>("/faqs", {
+    query: { locale: activeLocale },
+  }).then((r) => r.data ?? []).catch(() => []);
 
-  const solutionCategories = HOME_CATEGORY_ORDER.map((slug) =>
-    getCategory(slug),
+  const allCategories = await getCategories();
+  const solutionCategories = (
+    await Promise.all(
+      HOME_CATEGORY_ORDER.map((slug) => getCategory(slug)),
+    )
   )
     .filter((category): category is Category => category !== undefined)
     .map((category) => ({
@@ -65,7 +72,7 @@ export default async function HomePage({
       parent: category.parent,
       name: category.names[locale],
       description: category.descriptions[locale],
-      image: getCategoryImage(category, locale) ?? "/placeholder-category.png",
+      image: category.image ?? "/assets/img/products/placeholder-category.png",
     }));
 
   return (
@@ -90,7 +97,7 @@ export default async function HomePage({
         text={t("solutionsText")}
         categories={solutionCategories}
       />
-      <CatalogBand />
+      <CatalogBand locale={activeLocale} />
       <section className="section" aria-labelledby="home-faq-title">
         <div className="container narrow">
           <div className="section-heading">
@@ -100,7 +107,7 @@ export default async function HomePage({
             </div>
           </div>
           <Accordion
-            items={content.servicesPage.faq.map((item) => ({ title: item.question, body: item.answer }))}
+            items={faqs.map((f) => ({ title: f.question, body: f.answer }))}
             idPrefix="home-faq"
           />
         </div>
@@ -114,7 +121,7 @@ export default async function HomePage({
       <BrandsSection
         eyebrow={t("brandsEyebrow")}
         title={t("brandsTitle")}
-        brands={getBrands().map((brand) => ({
+        brands={(await getBrands()).map((brand) => ({
           slug: brand.slug,
           name: brand.names[locale],
           logo: brand.logo,

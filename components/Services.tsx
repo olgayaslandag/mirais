@@ -49,6 +49,8 @@ export default function Services({ eyebrow, title, text, services }: ServicesPro
                     alt={service.alt}
                     loading="lazy"
                     decoding="async"
+              width={800}
+              height={500}
                   />
                   <span className="card-badge" aria-hidden="true">
                     <ArrowUpRight size={18} />

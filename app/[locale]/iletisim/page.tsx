@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { MapPin, Phone, Mail, Printer, MessageCircle } from "lucide-react";
+import { MapPin, Phone, Mail } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import PageHero from "@/components/PageHero";
 import Breadcrumb from "@/components/Breadcrumb";
 import ContactForm from "@/components/ContactForm";
-import { getSiteContent } from "@/data/content";
+import { getSiteContent } from "@/lib/site-content";
 import { buildMetadata } from "@/lib/seo";
 import { locales, type Locale } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
@@ -40,7 +40,7 @@ export default async function ContactPage({
   const t = await getTranslations({ locale: activeLocale, namespace: "contact" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
   const tNav = await getTranslations({ locale: activeLocale, namespace: "nav" });
-  const content = getSiteContent(activeLocale);
+  const content = await getSiteContent(activeLocale);
 
   return (
     <main id="top">
@@ -61,7 +61,6 @@ export default async function ContactPage({
         </div>
         <div className="container contact-layout">
           <div className="contact-layout__offices">
-            <h2>{t("offices")}</h2>
             {content.offices.map((office, index) => (
               <article className="office-card reveal" data-reveal="up" key={`${office.city}-${index}`}>
                 <h3>
@@ -73,9 +72,6 @@ export default async function ContactPage({
                   <a href={`tel:${office.phone.replace(/\s/g, "")}`}>
                     {office.phone}
                   </a>
-                </p>
-                <p className="contact-line">
-                  <Printer size={16} aria-hidden="true" /> {office.fax}
                 </p>
                 <p className="contact-line">
                   <Mail size={16} aria-hidden="true" />{" "}
@@ -91,12 +87,6 @@ export default async function ContactPage({
                 </a>
               </article>
             ))}
-            <p className="contact-line">
-              <MessageCircle size={16} aria-hidden="true" />{" "}
-              <a href={content.whatsappUrl} target="_blank" rel="noopener noreferrer">
-                {content.whatsappLabel}
-              </a>
-            </p>
           </div>
 
           <div className="contact-layout__form">

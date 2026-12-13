@@ -24,9 +24,12 @@ import { getProductCounterpart } from "@/lib/i18n/slugs";
 import { locales, type Locale as LocaleFromRouting } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
 
-export function generateStaticParams() {
-  return locales.flatMap((locale) =>
-    getProducts(locale).map((product) => ({ locale, slug: product.slug })),
+export async function generateStaticParams() {
+  const productsByLocale = await Promise.all(
+    locales.map((locale) => getProducts(locale)),
+  );
+  return locales.flatMap((locale, index) =>
+    productsByLocale[index].map((product) => ({ locale, slug: product.slug })),
   );
 }
 
@@ -36,14 +39,14 @@ export async function generateMetadata({
   params: Promise<{ locale: LocaleFromRouting; slug: string }>;
 }): Promise<Metadata> {
   const { locale, slug } = await params;
-  const product = getProduct(slug, locale);
+  const product = await getProduct(slug, locale);
   if (!product) return {};
   const t = await getTranslations({ locale, namespace: "products" });
   const description =
     product.seoDescription || product.shortDescription || t("description");
 
   // Counterpart slug'ı bul (ters dilde aynı/benzer ürün)
-  const counterpartSlug = getProductCounterpart(slug, locale, locale === "tr" ? "en" : "tr");
+  const counterpartSlug = await getProductCounterpart(slug, locale, locale === "tr" ? "en" : "tr");
 
   // Alternates: counterpart varsa o dilin path'i; yoksa sadece canonical
   const alternates: Record<string, string | null> = {};
@@ -72,17 +75,19 @@ export default async function ProductPage({
   const { locale, slug } = await params;
   const activeLocale = resolveLocale(locale);
   setRequestLocale(activeLocale);
-  const product = getProduct(slug, locale);
+  const product = await getProduct(slug, activeLocale);
   if (!product) notFound();
 
   const t = await getTranslations({ locale: activeLocale, namespace: "products" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
 
   const primaryCategory = product.categories[product.categories.length - 1];
-  const category = getCategory(primaryCategory);
-  const categoryPath = getCategoryPath(primaryCategory);
-  const related = getRelatedProducts(product, locale, 4);
-  const fallbackImage = category ? getCategoryImage(category, locale) : null;
+  const [category, categoryPath, related] = await Promise.all([
+    primaryCategory ? getCategory(primaryCategory) : Promise.resolve(undefined),
+    primaryCategory ? getCategoryPath(primaryCategory) : Promise.resolve([]),
+    getRelatedProducts(product, activeLocale, 4),
+  ]);
+  const fallbackImage = category ? category.image : null;
 
   // Helper: HTML'den düz metin çıkar (normalize)
   const stripHtml = (html: string): string =>

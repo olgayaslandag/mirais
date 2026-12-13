@@ -20,16 +20,18 @@ import { buildMetadata } from "@/lib/seo";
 import { locales, type Locale } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
 
-export function generateStaticParams() {
-  return locales.flatMap((locale) =>
-    getRootCategories().flatMap((root) =>
-      getChildCategories(root.slug).map((child) => ({
-        locale,
-        category: root.slug,
-        subcategory: child.slug,
-      })),
-    ),
-  );
+export async function generateStaticParams() {
+  const roots = await getRootCategories();
+  const params: Array<{ locale: Locale; category: string; subcategory: string }> = [];
+  for (const locale of locales) {
+    for (const root of roots) {
+      const children = await getChildCategories(root.slug);
+      for (const child of children) {
+        params.push({ locale, category: root.slug, subcategory: child.slug });
+      }
+    }
+  }
+  return params;
 }
 
 export async function generateMetadata({
@@ -38,7 +40,7 @@ export async function generateMetadata({
   params: Promise<{ locale: Locale; category: string; subcategory: string }>;
 }) {
   const { locale, category, subcategory } = await params;
-  const entry = getCategory(subcategory);
+  const entry = await getCategory(subcategory);
   if (!entry) return {};
   const t = await getTranslations({ locale, namespace: "products" });
   return buildMetadata({
@@ -49,7 +51,7 @@ export async function generateMetadata({
     },
     title: `${entry.names[locale]} | ${t("title")}`,
     description: entry.descriptions[locale] || t("subtitle"),
-    image: getCategoryImage(entry, locale),
+    image: await getCategoryImage(entry, locale),
   });
 }
 
@@ -62,23 +64,27 @@ export default async function SubcategoryPage({
   const { locale, category, subcategory } = await params;
   const activeLocale = resolveLocale(locale);
   setRequestLocale(activeLocale);
-  const parent = getCategory(category);
-  const entry = getCategory(subcategory);
+  const parent = await getCategory(category);
+  const entry = await getCategory(subcategory);
   if (!entry || !parent || entry.parent !== parent.slug) notFound();
 
   const t = await getTranslations({ locale: activeLocale, namespace: "products" });
   const tCategory = await getTranslations({ locale: activeLocale, namespace: "category" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
 
-  const products = getProductsByCategory(entry.slug, locale);
-  const siblings = getChildCategories(parent.slug);
-  const path = getCategoryPath(entry.slug);
+  const products = await getProductsByCategory(entry.slug, activeLocale);
+  const siblings = await getChildCategories(parent.slug);
+  const path = await getCategoryPath(entry.slug);
   const intro = entry.intro[locale];
 
-  const navItems = getRootCategories().map((root) => ({
+  const roots = await getRootCategories();
+  const rootChildren = await Promise.all(
+    roots.map((root) => getChildCategories(root.slug)),
+  );
+  const navItems = roots.map((root, index) => ({
     slug: root.slug,
     name: root.names[locale],
-    children: getChildCategories(root.slug).map((child) => ({
+    children: rootChildren[index].map((child) => ({
       slug: child.slug,
       name: child.names[locale],
     })),
@@ -86,7 +92,7 @@ export default async function SubcategoryPage({
 
   return (
     <main id="top">
-<PageHero
+      <PageHero
         eyebrow={parent.names[locale]}
         title={entry.names[locale]}
         description={entry.descriptions[locale]}
@@ -148,7 +154,7 @@ export default async function SubcategoryPage({
                 </h2>
                 <ProductGrid
                   products={products}
-                  fallbackImage={getCategoryImage(entry, locale)}
+                  fallbackImage={await getCategoryImage(entry, activeLocale)}
                   eyebrow={entry.brand}
                 />
               </div>

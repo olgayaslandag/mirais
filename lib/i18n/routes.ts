@@ -15,6 +15,7 @@ export const ROUTE_TEMPLATES: { template: string; params: string[] }[] = [
   { template: "/urunler/[category]", params: ["category"] },
   { template: "/urun/[slug]", params: ["slug"] },
   { template: "/hizmetler", params: [] },
+  { template: "/hizmetler/[slug]", params: ["slug"] },
   { template: "/blog", params: [] },
   { template: "/blog/[slug]", params: ["slug"] },
   { template: "/kariyer", params: [] },

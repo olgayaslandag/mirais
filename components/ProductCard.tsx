@@ -40,6 +40,7 @@ export default function ProductCard({
             width={600}
             height={600}
             sizes="(max-width: 36rem) 50vw, (max-width: 62rem) 50vw, 25vw"
+            loading="lazy"
             onError={() => {
               if (fallbackImage && src !== fallbackImage) setSrc(fallbackImage);
               else setSrc(null);

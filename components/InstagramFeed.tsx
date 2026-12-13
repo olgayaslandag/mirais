@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Instagram } from "lucide-react";
 import { fallbackPosts, type InstaPost } from "@/lib/instagram";
+import { get } from "@/lib/api";
 
 const PROFILE_URL = "https://www.instagram.com/mirais/";
 const MAX_POSTS = 6; // Masaüstünde tek sırada gösterilemez azami gönderi sayısı
@@ -14,10 +15,11 @@ export default function InstagramFeed() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/instagram")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { items?: InstaPost[] } | null) => {
-        if (!cancelled && json?.items?.length) setPosts(json.items);
+    get<{ items?: InstaPost[] }>("/instagram")
+      .then((response) => {
+        if (!cancelled && response.data?.items?.length) {
+          setPosts(response.data.items);
+        }
       })
       .catch(() => {
         // Hata durumunda yedek gönderiler ekranda kalır
@@ -40,7 +42,7 @@ export default function InstagramFeed() {
         <div className="section-heading">
           <div className="section-heading-left">
             <p className="eyebrow">SOSYAL MEDYA</p>
-            <h2 id="instagram-title">Instagram&apos;da Mirais</h2>
+            <h2 id="instagram-title">Instagram’da Mirais</h2>
             <p className="section-desc">
               Üretimden, projelerden ve fabrika yaşamından güncel kareler
               için bizi takip edin.
@@ -66,29 +68,31 @@ export default function InstagramFeed() {
                 />
               ))
             : posts.slice(0, MAX_POSTS).map((post, i) => (
-                <a
-                  key={`${post.id}-${i}`}
-                  className="insta-card reveal"
-                  data-reveal="deal"
-                  style={{ ["--reveal-delay" as string]: `${(i % 6) * 140}ms` }}
-                  href={post.permalink}
-                  target="_blank"
-                  rel="noopener"
-                  aria-label={`Instagram gönderisi: ${post.caption.slice(0, 80)}`}
-                >
-                  <div className="insta-image">
-                    <img
-                      src={post.image}
-                      alt={post.caption.slice(0, 120) || "Mira Instagram gönderisi"}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <span className="insta-badge" aria-hidden="true">
-                      <Instagram size={18} />
-                    </span>
-                  </div>
-                </a>
-              ))}
+              <a
+                key={`${post.id}-${i}`}
+                className="insta-card reveal"
+                data-reveal="deal"
+                style={{ ["--reveal-delay" as string]: `${(i % 6) * 140}ms` }}
+                href={post.permalink}
+                target="_blank"
+                rel="noopener"
+                aria-label={`Instagram gönderisi: ${post.caption.slice(0, 80)}`}
+              >
+                <div className="insta-image">
+                  <img
+                    src={post.image}
+                    alt={post.caption.slice(0, 120) || "Mira Instagram gönderisi"}
+                    loading="lazy"
+                    decoding="async"
+                    width={600}
+                    height={600}
+                  />
+                  <span className="insta-badge" aria-hidden="true">
+                    <Instagram size={18} />
+                  </span>
+                </div>
+              </a>
+            ))}
         </div>
       </div>
     </section>

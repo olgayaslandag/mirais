@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  ArrowUp,
-  Instagram,
-  Linkedin,
-  Mail,
-  MessageCircle,
-  Phone,
-} from "lucide-react";
+import { ArrowUp, Instagram, Linkedin, Mail, Phone } from "lucide-react";
 import { Link, type RouteHref } from "@/lib/i18n/navigation";
 
 type Office = {
@@ -31,8 +24,6 @@ type SiteFooterProps = {
   productLinks: { label: string; href: string }[];
   serviceLinks: { label: string; href: string }[];
   email: string;
-  whatsappUrl: string;
-  whatsappLabel: string;
   copyright: string;
 };
 
@@ -67,8 +58,6 @@ export default function SiteFooter({
   productLinks,
   serviceLinks,
   email,
-  whatsappUrl,
-  whatsappLabel,
   copyright,
 }: SiteFooterProps) {
   const [showTop, setShowTop] = useState(false);
@@ -114,7 +103,7 @@ export default function SiteFooter({
             </a>
           ))}
         </div>
-        <div className="reveal" data-reveal="up" data-delay="240">
+        <div className="reveal" data-reveal="up" data-delay="200">
           <h3>{labels.addresses}</h3>
           {offices.map((office, index) => (
             <div key={`${office.city}-${index}`} className="office-line">
@@ -144,22 +133,11 @@ export default function SiteFooter({
               {offices[0].phone}
             </a>
           </p>
-          <p className="contact-line">
-            <MessageCircle aria-hidden="true" />{" "}
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener"
-              style={{ color: "inherit", textDecoration: "none" }}
-            >
-              {whatsappLabel}
-            </a>
-          </p>
           <div className="socials">
             <a
               href={socialLinks.linkedin.url}
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer nofollow"
               aria-label={socialLinks.linkedin.ariaLabel}
             >
               {socialLinks.linkedin.icon}
@@ -167,7 +145,7 @@ export default function SiteFooter({
             <a
               href={socialLinks.instagram.url}
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer nofollow"
               aria-label={socialLinks.instagram.ariaLabel}
             >
               {socialLinks.instagram.icon}
@@ -175,7 +153,7 @@ export default function SiteFooter({
             <a
               href={socialLinks.facebook.url}
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer nofollow"
               aria-label={socialLinks.facebook.ariaLabel}
             >
               {socialLinks.facebook.icon}

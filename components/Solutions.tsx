@@ -48,6 +48,8 @@ export default function Solutions({ eyebrow, title, text, categories }: Solution
                     alt={category.name}
                     loading="lazy"
                     decoding="async"
+              width={800}
+              height={500}
                   />
                   <span className="card-badge" aria-hidden="true">
                     <ArrowUpRight size={18} />

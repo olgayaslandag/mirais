@@ -20,9 +20,10 @@ import { buildMetadata } from "@/lib/seo";
 import { locales, type Locale } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
 
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const brands = await getBrands();
   return locales.flatMap((locale) =>
-    getBrands().map((brand) => ({ locale, brand: brand.slug })),
+    brands.map((brand) => ({ locale, brand: brand.slug })),
   );
 }
 
@@ -32,7 +33,7 @@ export async function generateMetadata({
   params: Promise<{ locale: Locale; brand: string }>;
 }) {
   const { locale, brand } = await params;
-  const entry = getBrand(brand);
+  const entry = await getBrand(brand);
   if (!entry) return {};
   const t = await getTranslations({ locale, namespace: "brands" });
   return buildMetadata({
@@ -53,23 +54,24 @@ export default async function BrandPage({
   const { locale, brand } = await params;
   const activeLocale = resolveLocale(locale);
   setRequestLocale(activeLocale);
-  const entry = getBrand(brand);
+  const entry = await getBrand(brand);
   if (!entry) notFound();
 
   const t = await getTranslations({ locale: activeLocale, namespace: "brands" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
   const tNav = await getTranslations({ locale: activeLocale, namespace: "nav" });
 
-  const categories = getCategoriesByBrand(entry.slug);
-  const count = countProductsByBrand(entry.slug, locale);
-  const products = categories.flatMap((category) =>
-    getProductsByCategory(category.slug, locale),
+  const categories = await getCategoriesByBrand(entry.slug);
+  const count = await countProductsByBrand(entry.slug, activeLocale);
+  const productsArrays = await Promise.all(
+    categories.map((category) => getProductsByCategory(category.slug, activeLocale)),
   );
+  const products = productsArrays.flat();
   const uniqueProducts = Array.from(
     new Map(products.map((product) => [product.id, product])).values(),
   );
   const coverImage = categories[0]
-    ? getCategoryImage(categories[0], locale)
+    ? await getCategoryImage(categories[0], activeLocale)
     : null;
 
   return (

@@ -69,6 +69,7 @@ export default function ProductGallery({
                     width={120}
                     height={120}
                     sizes="120px"
+                    loading="lazy"
                   />
                 ) : (
                   <Image
@@ -77,6 +78,7 @@ export default function ProductGallery({
                     width={120}
                     height={120}
                     sizes="120px"
+                    loading="lazy"
                     onError={() =>
                       setFailed((previous) =>
                         previous.includes(image) ? previous : [...previous, image],

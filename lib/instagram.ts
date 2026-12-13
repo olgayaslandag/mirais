@@ -1,7 +1,7 @@
 // Instagram veri katmanı: canlı API + yedek içerik
 // Canlı akış için INSTAGRAM_ACCESS_TOKEN gerekir (bkz. .env.example).
 // Token yoksa/geçersizse site yine de yedek gönderilerle ayakta kalır.
-
+ 
 export type InstaPost = {
   id: string;
   caption: string;
@@ -9,7 +9,7 @@ export type InstaPost = {
   permalink: string;
   timestamp: string;
 };
-
+ 
 type RawMedia = {
   id: string;
   caption?: string;
@@ -19,9 +19,9 @@ type RawMedia = {
   timestamp?: string;
   media_type?: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
 };
-
-const PROFILE_URL = "https://www.instagram.com/martor_world/";
-
+ 
+const PROFILE_URL = "https://www.instagram.com/mirais/";
+ 
 // Token tanımlanmadan önce gösterilen yedek gönderiler
 export const fallbackPosts: InstaPost[] = [
   {
@@ -67,7 +67,7 @@ export const fallbackPosts: InstaPost[] = [
     timestamp: "",
   },
 ];
-
+ 
 // Ham Graph API yanıtını kart modeline indirger
 export function normalizeMedia(item: RawMedia): InstaPost | null {
   const image =
@@ -82,24 +82,4 @@ export function normalizeMedia(item: RawMedia): InstaPost | null {
     permalink: item.permalink,
     timestamp: item.timestamp ?? "",
   };
-}
-
-export async function fetchLivePosts(
-  token: string,
-  limit = 12
-): Promise<InstaPost[]> {
-  const params = new URLSearchParams({
-    fields: "id,caption,media_url,media_type,thumbnail_url,permalink,timestamp",
-    limit: String(limit),
-    access_token: token,
-  });
-  const res = await fetch(`https://graph.instagram.com/me/media?${params}`, {
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) throw new Error(`instagram-api-${res.status}`);
-  const json = (await res.json()) as { data?: RawMedia[] };
-  return (json.data ?? [])
-    .map(normalizeMedia)
-    .filter((p): p is InstaPost => p !== null)
-    .slice(0, limit);
 }

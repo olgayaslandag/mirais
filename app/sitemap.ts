@@ -8,7 +8,7 @@ import {
   getProducts,
   getRootCategories,
 } from "@/lib/catalog";
-import { getAllPosts, getPostSlugs } from "@/lib/mdx";
+import { getAllPosts, getPostSlugs } from "@/lib/posts";
 import { siteUrl } from "@/lib/seo";
 
 const LAST_MODIFIED = new Date("2026-10-27T00:00:00.000Z");
@@ -57,11 +57,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Kategoriler (üst + alt)
-  for (const category of getRootCategories()) {
+  const rootCategories = await getRootCategories();
+  for (const category of rootCategories) {
     entries.push(
       entry("/urunler/[category]", { category: category.slug }),
     );
-    for (const child of getChildCategories(category.slug)) {
+    const children = await getChildCategories(category.slug);
+    for (const child of children) {
       entries.push(
         entry("/urunler/[category]/[subcategory]", {
           category: category.slug,
@@ -72,13 +74,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Markalar
-  for (const brand of getBrands()) {
+  const brands = await getBrands();
+  for (const brand of brands) {
     entries.push(entry("/markalar/[brand]", { brand: brand.slug }));
   }
 
   // Ürünler - her locale için kendi slug'siyle
   for (const locale of routing.locales as ["tr", "en"]) {
-    for (const product of getProducts(locale)) {
+    const products = await getProducts(locale);
+    for (const product of products) {
       // Duplicate *-2 slug'ları atla
       if (product.slug.endsWith("-2")) continue;
       const href = { pathname: "/urun/[slug]", params: { slug: product.slug } } as never;

@@ -7,7 +7,7 @@ import CategoryNav from "@/components/CategoryNav";
 import ProductGrid from "@/components/ProductGrid";
 import RichContent from "@/components/RichContent";
 import QuoteStrip from "@/components/QuoteStrip";
-import { categoryHref, Link } from "@/lib/i18n/navigation";
+import { categoryHref } from "@/lib/i18n/navigation";
 import {
   getCategory,
   getCategoryImage,
@@ -20,12 +20,10 @@ import { buildMetadata } from "@/lib/seo";
 import { locales, type Locale } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
 
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const roots = await getRootCategories();
   return locales.flatMap((locale) =>
-    getRootCategories().map((category) => ({
-      locale,
-      category: category.slug,
-    })),
+    roots.map((root) => ({ locale, category: root.slug })),
   );
 }
 
@@ -35,7 +33,7 @@ export async function generateMetadata({
   params: Promise<{ locale: Locale; category: string }>;
 }) {
   const { locale, category } = await params;
-  const entry = getCategory(category);
+  const entry = await getCategory(category);
   if (!entry) return {};
   const t = await getTranslations({ locale, namespace: "products" });
   return buildMetadata({
@@ -43,7 +41,7 @@ export async function generateMetadata({
     href: { pathname: "/urunler/[category]", params: { category } },
     title: `${entry.names[locale]} | ${t("title")}`,
     description: entry.descriptions[locale] || t("subtitle"),
-    image: getCategoryImage(entry, locale),
+    image: await getCategoryImage(entry, locale),
   });
 }
 
@@ -56,30 +54,38 @@ export default async function CategoryPage({
   const { locale, category } = await params;
   const activeLocale = resolveLocale(locale);
   setRequestLocale(activeLocale);
-  const entry = getCategory(category);
+  const entry = await getCategory(category);
   if (!entry) notFound();
 
   const t = await getTranslations({ locale: activeLocale, namespace: "products" });
   const tCategory = await getTranslations({ locale: activeLocale, namespace: "category" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
 
-  const products = getProductsByCategory(entry.slug, locale);
-  const children = getChildCategories(entry.slug);
-  const path = getCategoryPath(entry.slug);
+  const [products, children, path] = await Promise.all([
+    getProductsByCategory(entry.slug, activeLocale),
+    getChildCategories(entry.slug),
+    getCategoryPath(entry.slug),
+  ]);
   const intro = entry.intro[locale];
 
-  const navItems = getRootCategories().map((root) => ({
+  const roots = await getRootCategories();
+  const rootChildren = await Promise.all(
+    roots.map((root) => getChildCategories(root.slug)),
+  );
+  const navItems = roots.map((root, index) => ({
     slug: root.slug,
     name: root.names[locale],
-    children: getChildCategories(root.slug).map((child) => ({
+    children: rootChildren[index].map((child) => ({
       slug: child.slug,
       name: child.names[locale],
     })),
   }));
 
+  const coverImage = await getCategoryImage(entry, activeLocale);
+
   return (
     <main id="top">
-<PageHero
+      <PageHero
         eyebrow={entry.brand}
         title={entry.names[locale]}
         description={entry.descriptions[locale]}
@@ -115,7 +121,7 @@ export default async function CategoryPage({
               </div>
             ) : null}
 
-{children.length > 0 ? (
+            {children.length > 0 ? (
               <div className="subcategory-list">
                 {children.map((child, childIndex) => (
                   <span key={`${child.slug}-${childIndex}`} className="subcategory-tag">
@@ -135,7 +141,7 @@ export default async function CategoryPage({
                 </h2>
                 <ProductGrid
                   products={products}
-                  fallbackImage={getCategoryImage(entry, locale)}
+                  fallbackImage={coverImage}
                   eyebrow={entry.brand}
                 />
               </div>

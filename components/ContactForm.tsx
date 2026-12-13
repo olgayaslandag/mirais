@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/lib/i18n/navigation";
+import { post } from "@/lib/api";
 import {
   contactSubjects,
   emptyContactForm,
@@ -13,10 +14,8 @@ import {
 } from "@/lib/validate";
 
 /**
- * İletişim formu — YALNIZCA ARAYÜZ.
- * Backend/SMTP yoktur: gönderim `event.preventDefault()` ile durdurulur,
- * tarayıcı tarafında doğrulama yapılır ve kullanıcı e-posta/telefona yönlendirilir.
- * Kişisel veri sunucuya gönderilmez.
+ * İletişim formu — backend'e POST /api/v1/forms/contact-form/submit ile gönderim yapar.
+ * Tarayıcı tarafında doğrulama + backend 422 validation hataları UI'da gösterilir.
  */
 export default function ContactForm() {
   const t = useTranslations("contact");
@@ -24,13 +23,13 @@ export default function ContactForm() {
 
   const [values, setValues] = useState<ContactFormValues>(emptyContactForm);
   const [errors, setErrors] = useState<ContactFormErrors>({});
-  const [status, setStatus] = useState<"idle" | "invalid" | "sent">("idle");
+  const [status, setStatus] = useState<"idle" | "invalid" | "sent" | "error">("idle");
 
   const update = (field: keyof ContactFormValues, value: string | boolean) => {
     setValues((previous) => ({ ...previous, [field]: value }));
   };
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     // Bot koruması: honeypot doluysa sessizce başarılı görünür, veri gönderilmez
@@ -48,7 +47,32 @@ export default function ContactForm() {
     });
 
     setErrors(nextErrors);
-    setStatus(Object.keys(nextErrors).length === 0 ? "sent" : "invalid");
+    if (Object.keys(nextErrors).length) {
+      setStatus("invalid");
+      return;
+    }
+
+    // Backend'e form gönderimi
+    const { data, error, status: httpStatus } = await post("/forms/contact-form/submit", {
+      name: values.name,
+      email: values.email,
+      phone: values.phone,
+      subject: values.subject,
+      message: values.message,
+    });
+
+    if (httpStatus === 422) {
+      // Backend validation hatalarını UI'ına yansıt
+      const be = (data as { errors?: Record<string, string[]> })?.errors ?? {};
+      setErrors(Object.fromEntries(Object.entries(be).map(([k, v]) => [k, v[0]])));
+      setStatus("invalid");
+      return;
+    }
+    if (!data || error) {
+      setStatus("error");
+      return;
+    }
+    setStatus("sent");
   };
 
   const fieldProps = (field: keyof ContactFormValues) => ({
@@ -190,21 +214,20 @@ export default function ContactForm() {
           />
         </div>
 
-        <div className="field field--full field--check">
+        <div className="field field--full field--check field--inline">
+          <input
+            {...fieldProps("kvkk")}
+            id="contact-kvkk"
+            type="checkbox"
+            required
+            checked={values.kvkk}
+            onChange={(event) => update("kvkk", event.target.checked)}
+          />
           <label htmlFor="contact-kvkk">
-            <input
-              {...fieldProps("kvkk")}
-              type="checkbox"
-              required
-              checked={values.kvkk}
-              onChange={(event) => update("kvkk", event.target.checked)}
-            />
-            <span>
-              {t("kvkkConsent")}{" "}
-              <Link href="/kvkk" target="_blank" rel="noopener">
-                {t("kvkkLink")}
-              </Link>
-            </span>
+            {t("kvkkConsent")}{" "}
+            <Link href="/kvkk" target="_blank" rel="noopener">
+              {t("kvkkLink")}
+            </Link>
           </label>
           {errors.kvkk ? (
             <p className="field__error" id="contact-kvkk-error">
@@ -225,6 +248,12 @@ export default function ContactForm() {
           <p className="form-alert form-alert--error">
             <strong>{t("errorTitle")}</strong>
             <span>{t("errorText")}</span>
+          </p>
+        ) : null}
+        {status === "error" ? (
+          <p className="form-alert form-alert--error">
+            <strong>{t("errorTitle")}</strong>
+            <span>Gönderim başarısız. Lütfen tekrar deneyin veya bizi arayın.</span>
           </p>
         ) : null}
         {status === "sent" ? (

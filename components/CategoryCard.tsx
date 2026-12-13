@@ -36,6 +36,7 @@ export default function CategoryCard({
             width={800}
             height={500}
             sizes="(max-width: 36rem) 100vw, (max-width: 62rem) 50vw, 33vw"
+            loading="lazy"
           />
         ) : (
           <span

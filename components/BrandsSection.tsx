@@ -31,6 +31,8 @@ export default function BrandsSection({ eyebrow, title, brands }: BrandsSectionP
                 alt={b.name}
                 loading="lazy"
                 decoding="async"
+              width={240}
+              height={90}
               />
               <span className="brand-card__name">{b.name}</span>
             </div>

@@ -41,20 +41,23 @@ export default async function ProductsPage({
   const tNav = await getTranslations({ locale: activeLocale, namespace: "nav" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
 
-  const solutionCategories = HOME_CATEGORY_ORDER.map((slug) =>
-    getCategory(slug),
-  )
-    .filter((category): category is Category => category !== undefined)
-    .map((category) => ({
-      slug: category.slug,
-      parent: category.parent,
-      names: category.names,
-      descriptions: category.descriptions,
-      brand: category.brand,
-      aliases: category.aliases,
-      intro: category.intro,
-      image: getCategoryImage(category, locale) ?? "/placeholder-category.png",
-    }));
+  const resolvedCategories = await Promise.all(
+    HOME_CATEGORY_ORDER.map((slug) => getCategory(slug)),
+  );
+  const solutionCategories = await Promise.all(
+    resolvedCategories
+      .filter((category): category is Category => category !== undefined)
+      .map(async (category) => ({
+        slug: category.slug,
+        parent: category.parent,
+        names: category.names,
+        descriptions: category.descriptions,
+        brand: category.brand,
+        aliases: category.aliases,
+        intro: category.intro,
+        image: (await getCategoryImage(category, activeLocale)) ?? "/assets/img/products/placeholder-category.png",
+      })),
+  );
 
   return (
     <main id="top">
@@ -85,13 +88,14 @@ export default async function ProductsPage({
                 aria-label={t("title")}
               >
 <div className="card-image">
-                  {getCategoryImage(category, locale) ? (
+                  {category.image ? (
                     <Image
-                      src={getCategoryImage(category, locale)!}
+                      src={category.image}
                       alt={category.names[locale]}
                       width={800}
                       height={500}
                       sizes="(max-width: 36rem) 100vw, (max-width: 62rem) 50vw, 33vw"
+                      loading="lazy"
                     />
                   ) : (
                     <span

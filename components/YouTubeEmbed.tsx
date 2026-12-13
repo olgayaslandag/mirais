@@ -46,6 +46,8 @@ export default function YouTubeEmbed({
         alt=""
         loading="lazy"
         decoding="async"
+              width={480}
+              height={360}
       />
       <span className="video-facade__play" aria-hidden="true">
         <Play size={22} />

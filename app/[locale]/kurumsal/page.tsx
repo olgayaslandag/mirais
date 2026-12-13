@@ -9,7 +9,7 @@ import QuoteStrip from "@/components/QuoteStrip";
 import CorporateIntro from "@/components/CorporateIntro";
 import { Link, brandHref } from "@/lib/i18n/navigation";
 import { getBrands, getProducts, getRootCategories } from "@/lib/catalog";
-import { getSiteContent } from "@/data/content";
+import { getSiteContent } from "@/lib/site-content";
 import { buildMetadata } from "@/lib/seo";
 import { locales, type Locale } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
@@ -23,7 +23,7 @@ export async function generateMetadata({
   const activeLocale = resolveLocale(locale);
   const t = await getTranslations({ locale: activeLocale, namespace: "meta" });
   const tNav = await getTranslations({ locale: activeLocale, namespace: "nav" });
-  const content = getSiteContent(activeLocale);
+  const content = await getSiteContent(activeLocale);
   return buildMetadata({
     locale: activeLocale,
     href: "/kurumsal",
@@ -44,10 +44,14 @@ export default async function CorporatePage({
   const t = await getTranslations({ locale: activeLocale, namespace: "nav" });
   const tCommon = await getTranslations({ locale: activeLocale, namespace: "common" });
   const tBrands = await getTranslations({ locale: activeLocale, namespace: "brands" });
-  const content = getSiteContent(activeLocale);
-  const brands = getBrands();
-  const productCount = getProducts(activeLocale).length;
-  const categoryCount = getRootCategories().length;
+  const content = await getSiteContent(activeLocale);
+  const [brands, products, rootCategories] = await Promise.all([
+    getBrands(),
+    getProducts(activeLocale),
+    getRootCategories(),
+  ]);
+  const productCount = products.length;
+  const categoryCount = rootCategories.length;
 
 return (
     <main id="top">

@@ -10,6 +10,7 @@ type HeroSlide = {
   eyebrow: string;
   title: string[];
   lead: string;
+  image?: string;
 };
 
 type HeroProps = {
@@ -55,7 +56,7 @@ export default function Hero({ slides, autoplayMs, ctaLabel, scrollLabel }: Hero
     return () => window.clearInterval(timer);
   }, [count]);
 
-  const slide = slides[active];
+  const slide = slides[active] ?? slides[0];
 
   return (
     <section
@@ -68,8 +69,16 @@ export default function Hero({ slides, autoplayMs, ctaLabel, scrollLabel }: Hero
       onBlur={() => (pausedRef.current = false)}
     >
       <div ref={bgRef} className="hero-video is-switching" aria-hidden="true">
-        {/* Statik iframe yok: player JS ile üretilir, slayt değişince aynı player'a yüklenir */}
-        <HeroVideo videoId={slide.videoId} />
+        {slide.image && slide.image !== "/og-image.png" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={slide.image}
+            alt=""
+            className="hero-bg-img"
+            loading={active === 0 ? "eager" : "lazy"}
+          />
+        ) : null}
+        {slide.videoId ? <HeroVideo videoId={slide.videoId} /> : null}
       </div>
       <div className="hero-overlay" aria-hidden="true" />
       <div className="container hero-content">

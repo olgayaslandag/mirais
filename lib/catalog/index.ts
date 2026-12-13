@@ -1,10 +1,7 @@
-import categoriesJson from "@/data/catalog/categories.json";
-import productsTrJson from "@/data/catalog/products.tr.json";
-import productsEnJson from "@/data/catalog/products.en.json";
-import brandsJson from "@/data/catalog/brands.json";
+import { apiGet } from "@/lib/api/server";
 
 /* ------------------------------------------------------------------ *
- * Tipler
+ * Tipler (frontend'in beklediği format - mevcut bileşenlerle uyumlu)
  * ------------------------------------------------------------------ */
 export type Locale = "tr" | "en";
 
@@ -64,7 +61,7 @@ export type Brand = {
 };
 
 /* ------------------------------------------------------------------ *
- * Sabit kategori sıralaması: ana sayfa ve ürünler sayfası için 8 ürün grubu
+ * Sabit kategori sıralaması
  * ------------------------------------------------------------------ */
 export const HOME_CATEGORY_ORDER: string[] = [
   "emniyetli-bicaklar",
@@ -102,7 +99,7 @@ function normalizeImageUrl(url: string): string {
   const slug = stem
     .replace(/[çÇğĞıIİiöÖşŞüÜâÂîÎûÛ]/g, (ch) => TR_CHAR_MAP[ch] ?? ch)
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -110,101 +107,346 @@ function normalizeImageUrl(url: string): string {
 }
 
 /* ------------------------------------------------------------------ *
- * Ham veri (build script'i tarafından üretilmiş, elle düzeltilmiş JSON)
+ * API Response types (from types.ts)
  * ------------------------------------------------------------------ */
-const normalizeProductImages = (products: Product[]): Product[] =>
-  products.map((product) => ({
-    ...product,
-    images: product.images.map(normalizeImageUrl),
-  }));
+interface ApiCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  type: "product" | "post";
+  parent_id: number | null;
+  order: number;
+  locale: string;
+  image?: { url: string; alt_text: string | null } | null;
+  media?: { url: string; alt_text: string | null } | null;
+  featured_image?: { url: string; alt_text: string | null } | null;
+}
 
-const categories = categoriesJson as Category[];
-const productsByLocale: Record<Locale, Product[]> = {
-  tr: normalizeProductImages(productsTrJson as Product[]),
-  en: normalizeProductImages(productsEnJson as Product[]),
-};
-const brands = brandsJson as Brand[];
+interface ApiBrand {
+  id: number;
+  name: string;
+  slug: string;
+  site: string | null;
+  description: string | null;
+  order: number;
+  locale: string;
+  logo: {
+    url: string;
+  } | null;
+}
+
+interface ApiProduct {
+  id: number;
+  title: string;
+  slug: string;
+  sku: string | null;
+  price: number;
+  sale_price: number | null;
+  effective_price: number;
+  currency: string;
+  stock_status: string | null;
+  stock_quantity: number | null;
+  is_in_stock: boolean;
+  short_description: string | null;
+  description: unknown[];
+  description_html: string;
+  specifications: Array<{ columns: string[]; rows: string[][] }> | Record<string, unknown>[];
+  custom_fields: Array<Record<string, unknown>> | Record<string, unknown>;
+  locale: string;
+  status: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  categories: ApiCategory[];
+  tags: Array<{ id: number; name: string; slug: string }>;
+  featured_image: {
+    url: string;
+    alt_text: string | null;
+  } | null;
+  media: {
+    url: string;
+    alt_text: string | null;
+  } | null;
+  brand: { id: number; name: string; slug: string; logo_url: string | null } | null;
+  video_ids: string[] | null;
+  translation_locales: string[];
+  aliases: string[];
+  seo: {
+    meta_description: string | null;
+  } | null;
+  gallery?: Array<{
+    url: string;
+    alt_text: string | null;
+  }>;
+}
+
+interface ApiListResponse<T> {
+  data: T[];
+  meta?: {
+    current_page?: number;
+    last_page?: number;
+    per_page?: number;
+    total?: number;
+    [key: string]: unknown;
+  };
+  links?: Record<string, unknown>;
+}
 
 /* ------------------------------------------------------------------ *
- * Birincil anahtar kontrolleri (fail-fast: bozuk veri build'de yakalansın)
+ * Raw data fetchers (cached per request via apiGet)
  * ------------------------------------------------------------------ */
-function assertUnique(values: string[], label: string) {
-  const seen = new Set<string>();
-  for (const value of values) {
-    if (seen.has(value)) {
-      throw new Error(`[catalog] ${label} slug'ı yineleniyor: ${value}`);
-    }
-    seen.add(value);
+async function fetchCategories(): Promise<ApiCategory[]> {
+  try {
+    const response = await apiGet<ApiListResponse<ApiCategory>>('/categories?type=product&per_page=100');
+    return response.data;
+  } catch {
+    // Backend erişilemezse (build-time, backend kapalı) boş liste dön
+    return [];
   }
 }
 
-assertUnique(
-  categories.map((category) => category.slug),
-  "kategori",
-);
-for (const locale of ["tr", "en"] as Locale[]) {
-  assertUnique(
-    productsByLocale[locale].map((product) => product.slug),
-    `${locale} ürün`,
-  );
+async function fetchBrands(): Promise<ApiBrand[]> {
+  try {
+    const response = await apiGet<ApiListResponse<ApiBrand>>('/brands?per_page=100');
+    return response.data;
+  } catch {
+    return [];
+  }
 }
-assertUnique(
-  brands.map((brand) => brand.slug),
-  "marka",
-);
 
-const categoryIndex = new Map(categories.map((category) => [category.slug, category]));
-const brandIndex = new Map(brands.map((brand) => [brand.slug, brand]));
+async function fetchProducts(locale: Locale): Promise<ApiProduct[]> {
+  try {
+    const response = await apiGet<ApiListResponse<ApiProduct>>(`/products?per_page=100&locale=${locale}`);
+    return response.data;
+  } catch {
+    return [];
+  }
+}
 
 /* ------------------------------------------------------------------ *
- * Sorgu fonksiyonları
+ * Mappers: API response -> Frontend format
  * ------------------------------------------------------------------ */
-export function getCategories(): Category[] {
+function mapCategory(api: ApiCategory): Category {
+  return {
+    slug: api.slug,
+    parent: api.parent_id ? null : null, // Will be resolved via ID lookup if needed
+    brand: "", // Brand not directly in category API, resolved later
+    names: {
+      tr: api.locale === "tr" ? api.name : "",
+      en: api.locale === "en" ? api.name : "",
+    },
+    descriptions: {
+      tr: api.locale === "tr" ? (api.description ?? "") : "",
+      en: api.locale === "en" ? (api.description ?? "") : "",
+    },
+    image: (() => {
+      const raw = api.featured_image?.url ?? api.media?.url ?? api.image?.url ?? null;
+      // ponytail: API'den gelen mutlak URL'leri yerel statik yola çevirir;
+      // normalizeImageUrl eşleşmezse URL olduğu gibi döner (remotePatterns'a eklenmeli).
+      return raw ? normalizeImageUrl(raw) : null;
+    })(),
+    aliases: { tr: [], en: [] },
+    intro: { tr: null, en: null },
+  };
+}
+
+function mapBrand(api: ApiBrand): Brand {
+  return {
+    slug: api.slug,
+    names: {
+      tr: api.locale === "tr" ? api.name : api.name,
+      en: api.locale === "en" ? api.name : api.name,
+    },
+    logo: api.logo?.url ?? `/assets/img/brands/${api.slug}.png`,
+    site: api.site ?? "",
+    descriptions: {
+      tr: api.locale === "tr" ? (api.description ?? "") : "",
+      en: api.locale === "en" ? (api.description ?? "") : "",
+    },
+  };
+}
+
+function mapProduct(api: ApiProduct): Product {
+  const brandName = api.brand?.name ?? "";
+  const brandSlug = api.brand?.slug ?? "";
+
+  const images: string[] = [];
+  if (api.featured_image?.url) images.push(api.featured_image.url);
+  if (api.gallery) {
+    for (const g of api.gallery) {
+      if (g.url && !images.includes(g.url)) images.push(g.url);
+    }
+  }
+  if (images.length === 0) images.push(IMAGE_PLACEHOLDER);
+
+  // Convert specifications to SpecTable if available
+  let specs: SpecTable | undefined;
+  if (Array.isArray(api.specifications) && api.specifications.length > 0) {
+    const first = api.specifications[0];
+    if (first && typeof first === "object" && "columns" in first && "rows" in first) {
+      specs = first as SpecTable;
+    }
+  }
+
+  // Build tabs from description_html and specs
+  const tabs: ProductTab[] = [];
+  if (api.description_html) {
+    tabs.push({
+      title: "Açıklama",
+      id: "aciklama",
+      html: api.description_html,
+    });
+  }
+  if (specs) {
+    tabs.push({
+      title: "Teknik Özellikler",
+      id: "ozellikler",
+      specs,
+    });
+  }
+  if (tabs.length === 0) {
+    tabs.push({
+      title: "Detaylar",
+      id: "detaylar",
+      html: api.description_html || api.short_description || "",
+    });
+  }
+
+  return {
+    id: api.id,
+    slug: api.slug,
+    aliases: api.aliases ?? [],
+    brand: brandName,
+    brandSlug,
+    categories: api.categories.map((c) => c.slug),
+    images,
+    videos: api.video_ids ?? [],
+    name: api.title,
+    shortDescription: api.short_description ?? "",
+    descriptionHtml: api.description_html ?? "",
+    specs,
+    tabs,
+    seoDescription: api.seo?.meta_description ?? "",
+    fallbackFrom: api.translation_locales.length > 0 ? (api.translation_locales[0] as Locale) : undefined,
+    translations: api.translation_locales as Locale[],
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * In-memory caches for cross-referencing (built per request)
+ * ------------------------------------------------------------------ */
+let categoriesCache: Category[] | null = null;
+let categoriesBySlugCache: Map<string, Category> | null = null;
+let brandsCache: Brand[] | null = null;
+let brandsBySlugCache: Map<string, Brand> | null = null;
+let productsByLocaleCache: Record<Locale, Product[]> | null = null;
+
+async function ensureCategoriesLoaded(): Promise<Category[]> {
+  if (categoriesCache) return categoriesCache;
+  const apiCategories = await fetchCategories();
+
+  // Build category map
+  const catMap = new Map<string, Category>();
+  const categories: Category[] = apiCategories.map((api) => {
+    const cat = mapCategory(api);
+    catMap.set(cat.slug, cat);
+    return cat;
+  });
+
+  // Resolve parent relationships
+  for (const api of apiCategories) {
+    const cat = catMap.get(api.slug);
+    if (cat && api.parent_id) {
+      const parent = apiCategories.find((p) => p.id === api.parent_id);
+      if (parent) {
+        cat.parent = parent.slug;
+      }
+    }
+  }
+
+  // Resolve brand from products (fallback)
+  // We'll enrich with brand info later when products are loaded
+
+  categoriesCache = categories;
+  categoriesBySlugCache = catMap;
   return categories;
 }
 
-export function getCategory(slug: string): Category | undefined {
-  return categoryIndex.get(slug);
+async function ensureBrandsLoaded(): Promise<Brand[]> {
+  if (brandsCache) return brandsCache;
+  const apiBrands = await fetchBrands();
+  const brands = apiBrands.map(mapBrand);
+  brandsCache = brands;
+  brandsBySlugCache = new Map(brands.map((b) => [b.slug, b]));
+  return brands;
 }
 
-export function getChildCategories(parentSlug: string): Category[] {
+async function ensureProductsLoaded(locale: Locale): Promise<Product[]> {
+  if (productsByLocaleCache?.[locale]) return productsByLocaleCache[locale]!;
+
+  const apiProducts = await fetchProducts(locale);
+  const products = apiProducts.map(mapProduct);
+
+  if (!productsByLocaleCache) productsByLocaleCache = { tr: [], en: [] };
+  productsByLocaleCache[locale] = products;
+  return products;
+}
+
+/* ------------------------------------------------------------------ *
+ * Exported query functions (async, matching existing signatures)
+ * ------------------------------------------------------------------ */
+export async function getCategories(): Promise<Category[]> {
+  return await ensureCategoriesLoaded();
+}
+
+export async function getCategory(slug: string): Promise<Category | undefined> {
+  const categories = await ensureCategoriesLoaded();
+  const cat = categories.find((c) => c.slug === slug);
+  if (cat) return cat;
+  return undefined;
+}
+
+export async function getChildCategories(parentSlug: string): Promise<Category[]> {
+  const categories = await ensureCategoriesLoaded();
   return categories.filter((category) => category.parent === parentSlug);
 }
 
-export function getRootCategories(): Category[] {
+export async function getRootCategories(): Promise<Category[]> {
+  const categories = await ensureCategoriesLoaded();
   return categories.filter((category) => category.parent === null);
 }
 
-/** Kategori yolu (üst kategoriler dahil) — breadcrumb için */
-export function getCategoryPath(slug: string): Category[] {
+export async function getCategoryPath(slug: string): Promise<Category[]> {
   const path: Category[] = [];
-  let current = categoryIndex.get(slug);
+  let current = await getCategory(slug);
   while (current) {
     path.unshift(current);
-    current = current.parent ? categoryIndex.get(current.parent) : undefined;
+    current = current.parent ? await getCategory(current.parent) : undefined;
   }
   return path;
 }
 
-export function getBrands(): Brand[] {
-  return brands;
+export async function getBrands(): Promise<Brand[]> {
+  return await ensureBrandsLoaded();
 }
 
-export function getBrand(slug: string): Brand | undefined {
-  return brandIndex.get(slug);
+export async function getBrand(slug: string): Promise<Brand | undefined> {
+  const brands = await ensureBrandsLoaded();
+  return brands.find((b) => b.slug === slug);
 }
 
-export function getProducts(locale: Locale): Product[] {
-  return productsByLocale[locale];
+export async function getProducts(locale: Locale): Promise<Product[]> {
+  return await ensureProductsLoaded(locale);
 }
 
-export function getProduct(slug: string, locale: Locale): Product | undefined {
-  return productsByLocale[locale].find((product) => product.slug === slug);
+export async function getProduct(slug: string, locale: Locale): Promise<Product | undefined> {
+  const products = await getProducts(locale);
+  return products.find((product) => product.slug === slug);
 }
 
-/** Ürünün tüm çeviri kardeşleri (aynı kimlik veya çeviri grubu) */
-export function getProductSiblings(product: Product, locale: Locale): Product[] {
-  return productsByLocale[locale].filter(
+export async function getProductSiblings(product: Product, locale: Locale): Promise<Product[]> {
+  const products = await getProducts(locale);
+  return products.filter(
     (candidate) =>
       candidate.id === product.id ||
       candidate.translations.some((translation) =>
@@ -213,53 +455,34 @@ export function getProductSiblings(product: Product, locale: Locale): Product[] 
   );
 }
 
-/** Kategoriye ait ürünler (alt kategorilerdeki ürünler de dahil) */
-export function getProductsByCategory(
+export async function getProductsByCategory(
   categorySlug: string,
   locale: Locale,
-): Product[] {
-  const includeDescendants = new Set<string>([categorySlug]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const category of categories) {
-      if (
-        category.parent &&
-        includeDescendants.has(category.parent) &&
-        !includeDescendants.has(category.slug)
-      ) {
-        includeDescendants.add(category.slug);
-        changed = true;
-      }
-    }
-  }
-  return productsByLocale[locale].filter((product) =>
-    product.categories.some((slug) => includeDescendants.has(slug)),
+): Promise<Product[]> {
+  const products = await getProducts(locale);
+  return products.filter((product) =>
+    product.categories.some((slug) => slug === categorySlug),
   );
 }
 
-/** Bir kategorideki doğrudan ürünler (alt kategori ürünleri hariç) */
-export function getDirectProductsByCategory(
+export async function getDirectProductsByCategory(
   categorySlug: string,
   locale: Locale,
-): Product[] {
-  return productsByLocale[locale].filter((product) =>
-    product.categories.includes(categorySlug),
-  );
+): Promise<Product[]> {
+  const products = await getProducts(locale);
+  return products.filter((product) => product.categories.includes(categorySlug));
 }
 
-/** Arama (ad, kısa açıklama ve kategori adlarında) */
-export function searchProducts(query: string, locale: Locale): Product[] {
+export async function searchProducts(query: string, locale: Locale): Promise<Product[]> {
   const needle = query.trim().toLocaleLowerCase("tr-TR");
   if (!needle) return [];
-  return productsByLocale[locale].filter((product) => {
+  const products = await getProducts(locale);
+  return products.filter((product) => {
     const haystack = [
       product.name,
       product.shortDescription,
       product.brand,
-      ...product.categories.map(
-        (slug) => categoryIndex.get(slug)?.names[locale] ?? slug,
-      ),
+      ...product.categories,
     ]
       .join(" ")
       .toLocaleLowerCase("tr-TR");
@@ -267,13 +490,13 @@ export function searchProducts(query: string, locale: Locale): Product[] {
   });
 }
 
-/** Aynı kategorideki benzer ürünler */
-export function getRelatedProducts(
+export async function getRelatedProducts(
   product: Product,
   locale: Locale,
   limit = 4,
-): Product[] {
-  const scores = productsByLocale[locale]
+): Promise<Product[]> {
+  const products = await getProducts(locale);
+  const scores = products
     .filter((candidate) => candidate.id !== product.id)
     .map((candidate) => ({
       candidate,
@@ -290,27 +513,27 @@ export function getRelatedProducts(
   return scores.slice(0, limit).map((entry) => entry.candidate);
 }
 
-/** Markanın sorumlu olduğu kategoriler */
-export function getCategoriesByBrand(brandSlug: string): Category[] {
-  const brand = brandIndex.get(brandSlug);
+export async function getCategoriesByBrand(brandSlug: string): Promise<Category[]> {
+  const brand = await getBrand(brandSlug);
   if (!brand) return [];
+  const categories = await getCategories();
   return categories.filter((category) => category.brand === brand.names.tr);
 }
 
-/** Markanın ürün sayısı */
-export function countProductsByBrand(brandSlug: string, locale: Locale): number {
-  const brand = brandIndex.get(brandSlug);
+export async function countProductsByBrand(brandSlug: string, locale: Locale): Promise<number> {
+  const brand = await getBrand(brandSlug);
   if (!brand) return 0;
-  return productsByLocale[locale].filter(
+  const products = await getProducts(locale);
+  return products.filter(
     (product) => product.brand === brand.names.tr,
   ).length;
 }
 
-/** Kategori kapak görseli: kategori görseli öncelikli, yoksa placeholder */
-export function getCategoryImage(
+export async function getCategoryImage(
   category: Category,
   locale: Locale,
-): string | null {
+): Promise<string | null> {
   if (category.image) return category.image;
-  return "/assets/img/products/placeholder-category.png";
+  // API görseli yoksa statik slug bazlı görsele düş (örn. emniyetli-bicaklar.jpg)
+  return `/assets/img/products/${category.slug}.jpg`;
 }

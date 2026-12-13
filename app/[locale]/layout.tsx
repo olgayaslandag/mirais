@@ -11,7 +11,8 @@ import SiteFooter from "@/components/SiteFooter";
 import Preloader from "@/components/Preloader";
 import CookieConsent from "@/components/CookieConsent";
 import { getCategories, getRootCategories, getChildCategories } from "@/lib/catalog";
-import { getSiteContent } from "@/data/content";
+import { getSiteContent } from "@/lib/site-content";
+import { localizedNavLinks } from "@/lib/nav";
 import { siteUrl } from "@/lib/seo";
 import "../globals.css";
 
@@ -95,41 +96,44 @@ export default async function LocaleLayout({
 
   const messages = await getMessages();
   const t = await getTranslations({ locale: activeLocale });
-  const content = getSiteContent(activeLocale);
+  const content = await getSiteContent(activeLocale);
 
   // Header menüsü: kategori ağacı (üst + alt)
-  const navCategories = getRootCategories().map((category) => ({
+  const [rootCategories, allCategories] = await Promise.all([
+    getRootCategories(),
+    getCategories(),
+  ]);
+  const navCategories = rootCategories.map((category) => ({
     slug: category.slug,
     name: category.names[activeLocale],
-    children: getChildCategories(category.slug).map((child) => ({
-      slug: child.slug,
-      name: child.names[activeLocale],
-    })),
+    children: allCategories
+      .filter((child) => child.parent === category.slug)
+      .map((child) => ({
+        slug: child.slug,
+        name: child.names[activeLocale],
+      })),
   }));
 
-  const navLinks: { label: string; href: RouteHref }[] = [
-    { label: toTitleCase(t("nav.kurumsal"), activeLocale), href: "/kurumsal" },
-    { label: toTitleCase(t("nav.markalar"), activeLocale), href: "/markalar" },
-    { label: toTitleCase(t("nav.urunler"), activeLocale), href: "/urunler" },
-    { label: toTitleCase(t("nav.hizmetler"), activeLocale), href: "/hizmetler" },
-    { label: toTitleCase(t("nav.blog"), activeLocale), href: "/blog" },
-    { label: toTitleCase(t("nav.kariyer"), activeLocale), href: "/kariyer" },
-    { label: toTitleCase(t("nav.iletisim"), activeLocale), href: "/iletisim" },
-  ];
+  const navLinks = localizedNavLinks(activeLocale, toTitleCase);
 
-  const footerProductLinks: { label: string; href: string }[] = getRootCategories().map((category) => ({
+  const footerProductLinks: { label: string; href: string }[] = rootCategories.map((category) => ({
     label: toTitleCase(category.names[activeLocale], activeLocale),
     href: getPathname({ locale: activeLocale, href: categoryHref(category.slug) as never }),
   }));
 
-  const footerServiceLinks: { label: string; href: string }[] =
-    content.services.map((service) => ({
-      label: toTitleCase(service.title, activeLocale),
-      href: "/hizmetler",
-    }));
+  // Canlı sitedeki gibi HİZMETLER sütunu
+  const footerServiceLinks: { label: string; href: string }[] = [
+    { label: "Ürün Satışı", href: "/hizmetler/urun-satisi" },
+    { label: "Teknik Destek", href: "/hizmetler/teknik-destek" },
+  ];
 
-  return (
+    return (
     <html lang={activeLocale} suppressHydrationWarning>
+      <head>
+        {/* YouTube iframe_api gecikmesinin DNS+TLS önden açılması */}
+        <link rel="preconnect" href="https://www.youtube.com" />
+        <link rel="preconnect" href="https://www.youtube-nocookie.com" />
+      </head>
       <body className={rubik.className}>
         <NextIntlClientProvider messages={messages}>
           <a className="skip-link" href="#top">
@@ -171,8 +175,6 @@ export default async function LocaleLayout({
                 productLinks={footerProductLinks}
                 serviceLinks={footerServiceLinks}
                 email={content.contactEmail}
-                whatsappUrl={content.whatsappUrl}
-                whatsappLabel={content.whatsappLabel}
                 copyright={`© ${new Date().getFullYear()} Mira ${t("footer.rights")}`}
               />
             }

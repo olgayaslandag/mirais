@@ -16,7 +16,8 @@ export default async function LegalPage({
   slug: LegalSlug;
   locale: Locale;
 }) {
-  const document = getLegalDocument(slug, locale);
+  const document = await getLegalDocument(slug, locale);
+  const updatedAt = await getLegalUpdatedAt(locale);
   const t = await getTranslations({ locale, namespace: "legal" });
   const tCommon = await getTranslations({ locale, namespace: "common" });
 
@@ -40,7 +41,7 @@ export default async function LegalPage({
           <LegalDoc
             document={document}
             updatedLabel={t("lastUpdated")}
-            updatedAt={getLegalUpdatedAt()}
+            updatedAt={updatedAt}
           />
         </div>
       </section>

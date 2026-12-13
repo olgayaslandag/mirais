@@ -86,6 +86,8 @@ export default function CorporateIntro({ eyebrow, title, text, facts, accordion,
               alt={imageAlt}
               loading="lazy"
               decoding="async"
+              width={800}
+              height={500}
             />
           </div>
           <div className="corporate-overlay" aria-hidden="true" />

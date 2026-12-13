@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { MDXRemote } from "next-mdx-remote/rsc";
-import remarkGfm from "remark-gfm";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import PageHero from "@/components/PageHero";
 import Breadcrumb from "@/components/Breadcrumb";
 import BlogCard from "@/components/BlogCard";
 import QuoteStrip from "@/components/QuoteStrip";
+import RichContent from "@/components/RichContent";
 import { Link, blogHref } from "@/lib/i18n/navigation";
-import { formatDate, getAllPosts, getPost, getPostSlugs } from "@/lib/mdx";
+import { formatDate, getAllPosts, getPost, getPostSlugs } from "@/lib/posts";
 import { articleJsonLd, buildMetadata, localizedPath, siteUrl } from "@/lib/seo";
-import { getBlogCounterpart } from "@/lib/i18n/slugs";
 import { locales, type Locale } from "@/lib/i18n/routing";
 import { resolveLocale } from "@/lib/i18n/resolve-locale";
 
@@ -119,12 +117,7 @@ export default async function BlogPostPage({
             />
           ) : null}
 
-          <div className="rich-content article__body">
-            <MDXRemote
-              source={post.content}
-              options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }}
-            />
-          </div>
+          <RichContent html={post.content} className="rich-content article__body" />
 
           <nav className="article__nav" aria-label={t("title")}>
             {previous ? (

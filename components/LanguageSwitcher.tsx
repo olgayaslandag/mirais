@@ -4,28 +4,20 @@ import { useParams } from "next/navigation";
 import { usePathname } from "@/lib/i18n/navigation";
 import { getPathname } from "@/lib/i18n/navigation";
 import { Link } from "@/lib/i18n/navigation";
-import { getProductCounterpart, getServiceCounterpart, getBlogCounterpart } from "@/lib/i18n/slugs";
+import { SERVICE_SLUG_MAP, BLOG_SLUG_MAP } from "@/lib/i18n/slugs";
 import type { Locale } from "@/lib/i18n/routing";
 
 /**
- * Dil değiştirici: aynı sayfanın diğer dildeki counterpart'ına gider.
+ * Dil değiştirici: aynı sayfanın diğer dildeki karşılığına gider.
  *
  * next-intl'in `usePathname()` (pathnames config ile) internal template döndürür
- * (e.g. "/urun/[slug]", "/blog/[slug]") — bu, somut yolları /prefix/template
- * formatına dönüştürür ve next-intl'in `Link locale={...}` mekanizması prefix'i
- * kontrol eder. `resolveRoute` hack'i kaldırıldı.
- *
- * Hedef href üretimi:
+ * (e.g. "/urun/[slug]", "/blog/[slug]"). Hedef href üretimi:
  * - Statik route (home, kategori, vb.): `{ pathname: template }` + `Link locale={target}`
- *   next-intl prefix'i zorlar: TR → "/tr/..." → middleware "/"'e normalize eder;
- *   EN → "/en/..." prefixli link olur.
- * - Dinamik slug (urun/[slug], blog/[slug]): counterpart API'siyle çevrilir.
- *   Karşılık null → `{ pathname: "/" }` + locale target (karar #1).
+ * - Dinamik slug (urun/[slug], blog/[slug]): statik slug eşlemeleriyle çevrilir.
+ *   Ürün slug eşlemesi (product-slug-map.json) server-side API'ye bağlı olduğu için
+ *   burada senkron çözülemez; bu durumda hedef dilin ana sayfasına düşülür.
  * - Servis slug'leri: SERVICE_SLUG_MAP bilateral mapping ile çevrilir.
- * - Kategori/altkategori/marka segmentleri iki dilde aynı → olduğu gibi taşınır.
- *
- * "Aynı dildeyken" dalı sadeleşir: aktif zaten span, `<a>` sadece diğer
- * dil için üretilir. aria-label mesajdan okutulur (T8).
+ * - Blog slug'leri: BLOG_SLUG_MAP bilateral mapping ile çevrilir.
  */
 export default function LanguageSwitcher({ locale }: { locale: Locale }) {
   const pathname = usePathname() ?? "/";
@@ -39,36 +31,29 @@ export default function LanguageSwitcher({ locale }: { locale: Locale }) {
     }
 
     // Farklı dildeysem: hep locale prefixli URL (/tr ya da /en)
-    // Önce params'tan slug'i alıp counterpart API'siyle çevir
+    // Önce params'tan slug'i alıp statik eşlemelerle çevir
     const slug = (params as Record<string, string | undefined>)?.slug;
 
     let translatedSlug: string | undefined;
     if (slug) {
-      // Önce ürün counterpart'ını dene
-      let counterpart = getProductCounterpart(slug, locale === "tr" ? "en" : "tr", target);
-
-      // Ürün counterpart'ı bulunamazsa, servis counterpart'ını dene
-      if (!counterpart) {
-        counterpart = getServiceCounterpart(slug, locale === "tr" ? "en" : "tr", target);
+      // Servis counterpart'ını dene
+      const serviceMapped = SERVICE_SLUG_MAP[slug];
+      if (serviceMapped) {
+        translatedSlug = serviceMapped;
       }
 
-      // Servis counterpart'ı bulunamazsa, blog counterpart'ını dene
-      if (!counterpart) {
-        counterpart = getBlogCounterpart(slug, locale === "tr" ? "en" : "tr", target);
+      // Blog counterpart'ını dene
+      if (!translatedSlug) {
+        const blogMapped = BLOG_SLUG_MAP[slug];
+        if (blogMapped) {
+          translatedSlug = blogMapped;
+        }
       }
-
-      translatedSlug = counterpart || undefined;
     }
 
-    // Counterpart bulunamazsa (bench-can gibi EN-only ürünler),
-    // ana sayfasına yönlendir (karar #1)
-    if (!translatedSlug && !slug) {
-      // Parametre yoksa (anasayfa veya başka bir sayfa), home'a düş
-      return target === "en" ? "/en" : "/";
-    }
-
+    // Ürün slug'ları API'ye bağlı çözüldüğü için client-side senkron yapılamaz;
+    // eşleşme bulunamazsa hedef dilin ana sayfasına düş (karar #1)
     if (!translatedSlug) {
-      // Counterpart yok ama slug var - ana sayfasına düş
       return target === "en" ? "/en" : "/";
     }
 
@@ -81,8 +66,6 @@ export default function LanguageSwitcher({ locale }: { locale: Locale }) {
     }
 
     // Dinamik slug parametresi ile ruta - next-intl Link objesi formatı
-    // next-intl, Link'in { pathname, params } formatını aldığında
-    // prefix'i otomatik olarak yönetir.
     return `/${target}${translatedSlug ? `/${translatedSlug}` : ``}`;
   };
 

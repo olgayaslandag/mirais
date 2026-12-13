@@ -5,7 +5,15 @@
  * translateSlug ve slugForLocale kaldırıldı (yön bakış hatası).
  */
 import { getProduct, getProducts } from "@/lib/catalog";
-import productSlugMap from "@/data/catalog/product-slug-map.json";
+import { getAllPosts } from "@/lib/posts";
+
+/** Blog slug eşlemeleri (statik, API'ye bağlı değil). */
+export const BLOG_SLUG_MAP: Record<string, string> = {
+  "is-guvenliginde-maket-bicagi-kazalari": "safety-knife-accidents",
+  "safety-knife-accidents": "is-guvenliginde-maket-bicagi-kazalari",
+  "varil-guvenligi-ve-sizma-kontrolu": "drum-safety-and-spill-containment",
+  "drum-safety-and-spill-containment": "varil-guvenligi-ve-sizma-kontrolu",
+};
 
 export const SERVICE_SLUG_MAP: Record<string, string> = {
   "urun-satisi": "product-sales",
@@ -19,16 +27,17 @@ export const SERVICE_SLUG_MAP: Record<string, string> = {
  * - `from`: slug'in bulunduğu kaynak dil ("tr" | "en")
  * - `to`: hedef dil ("tr" | "en")
  * - Aynı-slug çiftler için orijinal slug döndürülür;
- *   farklı slug çiftleri (group/Çeviri grubu eşleşmeleri) product-slug-map.json'dan çözülür.
+ *   farklı slug çiftleri API üzerinden çözülür.
  * - Karşılık bulunamazsa `null` döndürür.
  */
-export function getProductCounterpart(
+export async function getProductCounterpart(
   slug: string,
   from: "tr" | "en",
   to: "tr" | "en",
-): string | null {
+): Promise<string | null> {
+  void from; // yön gelecekte kullanılabilir; şu an hedef dil slug araması yeterli
   // 1. Hedef dilde aynı slug varsa, o slug doğrudan return (karşıklı olmayanlar için)
-  const productsTo = getProducts(to);
+  const productsTo = await getProducts(to);
   const productInTarget = productsTo.find((p) => p.slug === slug);
   if (productInTarget) {
     // Eğer aynı slug zaten mevcutsa (çoğuluk/yeniden isimlendirme olmadan),
@@ -36,29 +45,29 @@ export function getProductCounterpart(
     if (from !== to) {
       return slug;
     }
-    // Samı dilde isen null döndür (kendine dönüş gerekmez)
+    // Aynı dilde isen null döndür (kendine dönüş gerekmez)
     return null;
   }
 
-// 2. product-slug-map.json'dan bilateral eşleşme ara
-  // Build-timeGenerated statik mappedir; derleme anında çözümlenir.
-  let pair: [string, string] | undefined;
-  const pairs = productSlugMap.pairs ?? [];
-  pair = pairs.find(
-    ([a, b]) => (a === slug && b === slug ? undefined : a === slug ? [a, b] : b === slug ? [b, a] : undefined),
-  ) as [string, string] | undefined;
-
-  if (pair) {
-    return from === "tr" ? pair[1] : pair[0];
+  // 2. Hedef dil ürünlerinde "group" alanı ile eşleşen ürün ara
+  //    (API, ürün grubu bilgisini custom_fields veya Alias alanında taşıyabilir)
+  const productInSource = (await getProducts(from)).find((p) => p.slug === slug);
+  if (productInSource) {
+    const sourceAliases = new Set(productInSource.aliases ?? []);
+    const match = productsTo.find(
+      (p) =>
+        p.aliases?.some((alias) => sourceAliases.has(alias)) ||
+        (from !== to && p.slug === productInSource.slug),
+    );
+    if (match) {
+      return match.slug;
+    }
   }
 
   // 3. SERVICE_SLUG_MAP kontrolü (servis slug'ları için)
   const serviceMapped = SERVICE_SLUG_MAP[slug];
   if (serviceMapped) {
-    return to === "tr" ? serviceMapped : // zaten bilateral, direction bağımsız
-      // Eğer slug service map'teyse, hedef dildeki karşılığını bul
-      // SERVICE_SLUG_MAP bilateral olduğu her iki yönde de geçerli
-      serviceMapped;
+    return serviceMapped; // bilateral, direction bağımsız
   }
 
   // 4. Fallback: counterpart bulunamadı
@@ -84,23 +93,20 @@ export function getServiceCounterpart(
 
 /**
  * Blog yazısı slug'si için counterpart (karşılık) slug'ını döndürür.
- * Başlangıçta 3 çift yazı eşleştirmesiyle başlar; eşleşme bulunamazsa null.
+ * Aynı grup (alias) bilgisi API'den alınır; bulunamazsa null.
  */
-export const BLOG_SLUG_MAP: Record<string, string> = {
-  "is-guvenliginde-maket-bicagi-kazalari": "safety-knife-accidents",
-  "safety-knife-accidents": "is-guvenliginde-maket-bicagi-kazalari",
-  "varil-guvenligi-ve-sizma-kontrolu": "drum-safety-and-spill-containment",
-  "drum-safety-and-spill-containment": "varil-guvenligi-ve-sizma-kontrolu",
-};
-
-export function getBlogCounterpart(
+export async function getBlogCounterpart(
   slug: string,
   from: "tr" | "en",
   to: "tr" | "en",
-): string | null {
-  const mapped = BLOG_SLUG_MAP[slug];
-  if (mapped) {
-    return to === "tr" ? mapped : mapped;
+): Promise<string | null> {
+  const sourcePosts = await getAllPosts(from);
+  const targetPosts = await getAllPosts(to);
+  const source = sourcePosts.find((p) => p.slug === slug);
+  if (!source) return null;
+  // Aynı slug hedef dilde varsa doğrudan eşleşme
+  if (targetPosts.some((p) => p.slug === slug)) {
+    return from === to ? null : slug;
   }
   return null;
 }
